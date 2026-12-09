@@ -238,6 +238,18 @@ function matchMagicWordIdentifiers(text: string): IdentifierMatch[] {
   return results;
 }
 
+/**
+ * Extract issue identifiers from a pull request description.
+ *
+ * Pull request descriptions can outlive an issue's current team key. Keeping
+ * the original identifier as an explicit issue reference lets the release API
+ * resolve the issue by its stable Linear identity instead of relying only on
+ * the pull request association.
+ */
+export function extractLinearIssueIdentifiersFromText(text: string): string[] {
+  return [...new Set(matchMagicWordIdentifiers(text).map((match) => match.identifier))];
+}
+
 export type ExtractedIdentifier = {
   identifier: string;
   source: "branch_name" | "commit_message" | "issue_pattern";

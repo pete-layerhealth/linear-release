@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ExtractedIdentifier,
+  extractLinearIssueIdentifiersFromText,
   extractLinearIssueIdentifiersForCommit,
   extractPullRequestNumbersForCommit,
   extractRevertedIssueIdentifiersForCommit,
@@ -96,6 +97,20 @@ describe("extractLinearIssueIdentifiersForCommit", () => {
     const result = extractLinearIssueIdentifiersForCommit(commit);
 
     expect(ids(result)).toEqual([]);
+  });
+});
+
+describe("extractLinearIssueIdentifiersFromText", () => {
+  it("extracts the issue key from a pull request description", () => {
+    const text = "Closes LH-11398 - silence console-reported 502 reports";
+
+    expect(extractLinearIssueIdentifiersFromText(text)).toEqual(["LH-11398"]);
+  });
+
+  it("does not treat unrelated issue mentions as release references", () => {
+    const text = "Related context: LH-11398. Fixes PROD-2288.";
+
+    expect(extractLinearIssueIdentifiersFromText(text)).toEqual(["PROD-2288"]);
   });
 });
 

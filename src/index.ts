@@ -24,6 +24,8 @@ import {
   shouldCreateReleaseForScan,
 } from "./scan-base";
 import { scanCommits } from "./scan";
+import { extractLinearIssueIdentifiersFromText } from "./extractors";
+import { getGitHubPullRequestText } from "./github";
 import {
   Release,
   AccessKeyPipelineSettingsResponse,
@@ -419,6 +421,9 @@ async function syncCommand(): Promise<{
     issuePattern,
   });
 
+  const pullRequestIssueReferences = await getPullRequestIssueReferences(prNumbers, repoInfo, debugSink);
+  const issueReferencesWithPullRequestLinks = mergeIssueReferences(issueReferences, pullRequestIssueReferences);
+
   verbose(`Debug sink: ${JSON.stringify(debugSink, null, 2)}`);
 
   if (revertedIssueReferences.length > 0) {
@@ -441,7 +446,7 @@ async function syncCommand(): Promise<{
   }
 
   const release = await syncRelease(
-    issueReferences,
+    issueReferencesWithPullRequestLinks,
     revertedIssueReferences,
     prNumbers,
     repoInfo,
@@ -469,6 +474,44 @@ async function syncCommand(): Promise<{
       url: release.url,
     },
   };
+}
+
+async function getPullRequestIssueReferences(
+  pullRequestNumbers: number[],
+  repoInfo: ResolvedRepoInfo | null,
+  debugSink: DebugSink,
+): Promise<IssueReference[]> {
+  if (!repoInfo || pullRequestNumbers.length === 0) {
+    return [];
+  }
+
+  const references: IssueReference[] = [];
+  for (const pullRequestNumber of pullRequestNumbers) {
+    const pullRequestText = await getGitHubPullRequestText(repoInfo, pullRequestNumber);
+    if (!pullRequestText) {
+      continue;
+    }
+
+    const commitSha = debugSink.pullRequests.find((pullRequest) => pullRequest.number === pullRequestNumber)?.sha;
+    if (!commitSha) {
+      continue;
+    }
+
+    for (const identifier of extractLinearIssueIdentifiersFromText(pullRequestText)) {
+      references.push({ identifier, commitSha });
+    }
+  }
+  return references;
+}
+
+function mergeIssueReferences(...referenceGroups: IssueReference[][]): IssueReference[] {
+  const referencesByIdentifier = new Map<string, IssueReference>();
+  for (const references of referenceGroups) {
+    for (const reference of references) {
+      referencesByIdentifier.set(reference.identifier, reference);
+    }
+  }
+  return [...referencesByIdentifier.values()];
 }
 
 async function completeCommand(): Promise<{
